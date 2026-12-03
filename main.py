@@ -1,49 +1,51 @@
-import json
 import os
-import pathlib
 import sys
+import json
+import pathlib
 
-BOUNTY = "u-bussines-alfie-the-microwave-s-best-excuse-d1275488"
 GATE_MAX = 280
-GATE_MIN = 1
+HUM = "spin"
+DOOR = "entry.txt"
 
 
-def load_line():
-    src = pathlib.Path(__file__).resolve().parent / "entry.txt"
-    raw = src.read_bytes().decode("utf-8")
-    kept = [row for row in raw.splitlines() if row.strip()]
-    if len(kept) != 1:
-        raise SystemExit("entry must hold exactly one non-blank line, got %d" % len(kept))
-    return kept[0]
+def open_door():
+    cavity = pathlib.Path(__file__).resolve().parent / DOOR
+    return cavity.read_text(encoding="utf-8").strip()
 
 
-def check_width(text):
-    span = len(text)
-    if not GATE_MIN <= span <= GATE_MAX:
-        raise SystemExit("length %d outside gate 1..%d" % (span, GATE_MAX))
-    return span
+def turntable(line):
+    violations = []
+    if (bare := line.strip()) == "":
+        violations.append("plate unloaded")
+    if len(line) > GATE_MAX:
+        violations.append("does not fit the cavity")
+    if HUM not in line:
+        violations.append("magnetron idle")
+    return violations
 
 
-def deliver(text):
-    base = pathlib.Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "out")
-    base.mkdir(parents=True, exist_ok=True)
-    spot = base / "entry.txt"
-    with open(spot, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text + "\n")
-    return spot
+def watts(line):
+    return {"cavity": GATE_MAX, "spare_room": GATE_MAX - len(line)}
 
 
-def main():
-    text = load_line()
-    span = check_width(text)
-    spot = deliver(text)
-    print(json.dumps({
-        "bounty": BOUNTY,
-        "chars": span,
-        "staged_at": str(spot),
-        "verdict": "ok",
-    }))
+def ding(line):
+    counter = pathlib.Path(os.environ.get("MAKEFUN_OUTPUT_DIR") or "out")
+    counter.mkdir(parents=True, exist_ok=True)
+    tray = counter / DOOR
+    tray.write_bytes(line.encode("utf-8") + b"\n")
+    return tray
+
+
+def reheat():
+    line = open_door()
+    violations = turntable(line)
+    if violations:
+        print(json.dumps({"mode": "stopped mid-beep", "violations": violations}))
+        return 1
+    tray = ding(line)
+    print(json.dumps({"mode": "ready", "chars": len(line), "served_on": str(tray), "watts": watts(line)}))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(reheat())
